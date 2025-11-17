@@ -1,0 +1,9 @@
+Debug/
+Release/
+.vscode/
+
+*.a
+*.b
+*.hex
+*.bin
+*.launch
