@@ -75,17 +75,7 @@ void board_nop();
 
 void board_delay_us(uint32_t us);
 
-void board_led_wrk(bool value);
-
-void board_os_start();
-
-bool board_strum_up_read();
-
-bool board_strum_down_read();
-
-void board_hc165_ld_write(bool value);
-
-void board_hc165_ncs_write(bool value);
+void board_led_rgb(uint8_t R, uint8_t G, uint8_t B);
 
 void board_cc1101_ncs_write(bool value);
 
@@ -97,12 +87,8 @@ void board_spi_cc1101_write(uint8_t *data, uint32_t len);
 
 void board_spi_cc1101_write_read(uint8_t *send, uint8_t *receive, uint32_t len);
 
-uint32_t board_adc_wham_read();
-
-uint16_t board_adc_btn_read();
-
-void board_lis3_i2c_read(uint8_t addr, uint8_t reg, uint8_t *data, uint32_t len);
-
-void board_lis3_i2c_write(uint8_t addr, uint8_t reg, uint8_t *data, uint32_t len);
-
 uint32_t board_crc32_calculate(uint8_t *data, uint32_t len);
+
+// Callbacks
+void board_cc_gdo0_int();
+void board_cc_gdo2_int();

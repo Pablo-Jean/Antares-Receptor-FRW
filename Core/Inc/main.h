@@ -75,8 +75,10 @@ void Error_Handler(void);
 #define DBG_RX_GPIO_Port GPIOA
 #define CC_GDO2_Pin GPIO_PIN_3
 #define CC_GDO2_GPIO_Port GPIOB
+#define CC_GDO2_EXTI_IRQn EXTI2_3_IRQn
 #define CC_GDO0_Pin GPIO_PIN_4
 #define CC_GDO0_GPIO_Port GPIOB
+#define CC_GDO0_EXTI_IRQn EXTI4_15_IRQn
 #define CC_nCS_Pin GPIO_PIN_5
 #define CC_nCS_GPIO_Port GPIOB
 
