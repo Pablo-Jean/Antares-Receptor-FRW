@@ -25,6 +25,7 @@
 #include "board.h"
 
 #include "cc1101.h"
+#include "interface.h"
 
 /*
  * macros
@@ -39,7 +40,7 @@ typedef enum{
 		RADIO_NONE,
 		RADIO_IDLE,
 		RADIO_SENDING,
-		RADIO_RECEIVED
+		RADIO_RECEIVING
 }radio_state_e;
 
 /*

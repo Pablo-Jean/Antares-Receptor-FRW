@@ -58,6 +58,15 @@ _board_t Board;
  */
 
 void HAL_GPIO_EXTI_Falling_Callback(uint16_t GPIO_Pin){
+//	if (GPIO_Pin == CC_GDO0_Pin){
+//		board_cc_gdo0_int();
+//	}
+//	if (GPIO_Pin == CC_GDO2_Pin){
+//		board_cc_gdo2_int();
+//	}
+}
+
+void HAL_GPIO_EXTI_Rising_Callback(uint16_t GPIO_Pin){
 	if (GPIO_Pin == CC_GDO0_Pin){
 		board_cc_gdo0_int();
 	}

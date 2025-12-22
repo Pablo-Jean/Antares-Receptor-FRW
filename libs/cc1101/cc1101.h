@@ -239,11 +239,11 @@ typedef struct{
 
 typedef struct{
 	uint8_t* frame_buffer;
-	uint16_t* len;
+	uint8_t len;
 	uint8_t data_len_loc;
 	uint8_t data_len_size;
-	uint8_t* lqi;
-	uint8_t* rssi;
+	uint8_t lqi;
+	uint8_t rssi;
 }cc1101_frame_data_t;
 
 typedef struct{
@@ -313,7 +313,7 @@ uint16_t _get_frame_size(cc1101_t *cc1101, uint8_t* header, uint8_t data_len_loc
 uint8_t _keep_transmiting_data(cc1101_t *cc1101, uint8_t* data, int len);
 cc1101_frame_status_e cc1101_send_frame(cc1101_t *cc1101, uint8_t* frame, int len);
 uint8_t  _keep_receiving_data(cc1101_t *cc1101, uint8_t* data, int len);
-cc1101_frame_status_e receive_frame(cc1101_t *cc1101, cc1101_frame_data_t *frame);
+cc1101_frame_status_e cc1101_receive_frame(cc1101_t *cc1101, cc1101_frame_data_t *frame);
 uint8_t polling_while_lower(cc1101_t *cc1101, uint8_t reg, uint8_t size);
 uint8_t polling_while_bigger(cc1101_t *cc1101, uint8_t reg, uint8_t size);
 uint8_t cc1101_incoming_packet(cc1101_t *cc1101);

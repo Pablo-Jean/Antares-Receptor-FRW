@@ -102,13 +102,13 @@ const uint8_t cc1100_GFSK_1_2_kb[] = {
 const uint8_t cc1100_GFSK_38_4_kb[] = {
                     0x07,  // IOCFG2        GDO2 Output Pin Configuration
                     0x2E,  // IOCFG1        GDO1 Output Pin Configuration
-                    0x80,  // IOCFG0        GDO0_Pin Output Pin Configuration
-                    0x07,  // FIFOTHR       RX FIFO and TX FIFO Thresholds
+                    0x07,  // IOCFG0        GDO0_Pin Output Pin Configuration
+                    0x05,  // FIFOTHR       RX FIFO and TX FIFO Thresholds
                     0x57,  // SYNC1         Sync Word, High Byte
                     0x43,  // SYNC0         Sync Word, Low Byte
-                    0x3E,  // PKTLEN        Packet Length
+                    0x3F,  // PKTLEN        Packet Length
 					0xDC,  // PKTCTRL1      Packet Automation Control
-                    0x45,  // PKTCTRL0      Packet Automation Control
+                    0x05,  // PKTCTRL0      Packet Automation Control
                     0xFF,  // ADDR          Device Address
                     0x00,  // CHANNR        Channel Number
                     0x06,  // FSCTRL1       Frequency Synthesizer Control
@@ -123,7 +123,7 @@ const uint8_t cc1100_GFSK_38_4_kb[] = {
                     0xF8,  // MDMCFG0       Modem Configuration
                     0x34,  // DEVIATN       Modem Deviation Setting
                     0x07,  // MCSM2         Main Radio Control State Machine Configuration
-                    0x0C,  // MCSM1         Main Radio Control State Machine Configuration
+                    0x00,  // MCSM1         Main Radio Control State Machine Configuration
                     0x18,  // MCSM0         Main Radio Control State Machine Configuration
                     0x16,  // FOCCFG        Frequency Offset Compensation Configuration
                     0x6C,  // BSCFG         Bit Synchronization Configuration
@@ -300,14 +300,14 @@ const uint8_t cc1100_MSK_500_kb[] = {
                 };
 
 const uint8_t cc1100_OOK_4_8_kb[] = { //In fact it's 2.4Kb/s because of the Manhattan codification, see Datasheet.
-                    0x02,  // IOCFG2        GDO2 Output Pin Configuration //0x06 --> 0x02 (deasserts when below threshold)
+                    0x06,  // IOCFG2        GDO2 Output Pin Configuration //0x06 --> 0x02 (deasserts when below threshold)
                     0x2E,  // IOCFG1        GDO1 Output Pin Configuration
-                    0x06,  // IOCFG0        GDO0_Pin Output Pin Configuration
+                    0x02,  // IOCFG0        GDO0_Pin Output Pin Configuration
                     0x48,  // FIFOTHR       RX FIFO and TX FIFO Thresholds //0x47 --> 0x48
                     0x57,  // SYNC1         Sync Word, High Byte
                     0x43,  // SYNC0         Sync Word, Low Byte
                     0xFF,  // PKTLEN        Packet Length
-					0xDC,  // PKTCTRL1      Packet Automation Control
+					0xD8,  // PKTCTRL1 - ALTERADO de 0xDC para 0xD8 para desabilitar append
                     0x05,  // PKTCTRL0      Packet Automation Control
                     0x00,  // ADDR          Device Address
                     0x00,  // CHANNR        Channel Number
@@ -374,7 +374,7 @@ uint8_t cc1101_init(cc1101_t *cc1101, cc1101_params_t *params){
 	assert(params->u32XtalFreqMhz >= 26 && params->u32XtalFreqMhz <= 27);
 
 	// Initialize variables
-	cc1101->timeout = MS_TO_US(30); // 30 seconds of timeout
+	cc1101->timeout = MS_TO_US(5); // 5 seconds of timeout
 	cc1101->gdo0_flag = false;
 	cc1101->eIsmBand = params->eIsmBand;
 	cc1101->eModulation = params->eModulation;
@@ -650,7 +650,6 @@ void cc1101_receive(cc1101_t *cc1101){
 	 * @brief Set RF chip to receive state (RX)
 	 */
 	//configure interruption, 1 when incoming packet
-	cc1101_write_register(cc1101,  IOCFG0, 0x46);
 	cc1101_write_strobe(cc1101, SFRX);
 	cc1101_write_strobe(cc1101, SRX);
 
@@ -901,7 +900,7 @@ uint8_t polling_while_lower(cc1101_t *cc1101, uint8_t reg, uint8_t size){
 		t = cc1101_read_register(cc1101, reg);
 
 		cc1101->fxDelayUs(MS_TO_US(1));
-		count -= MS_TO_US(1);
+		count -= 1;
 		if(count < 0) return FALSE;
 	}
 	return TRUE;
@@ -931,121 +930,71 @@ uint16_t _get_frame_size(cc1101_t *cc1101, uint8_t* header, uint8_t data_len_loc
 	return frame_size;
 }
 
-cc1101_frame_status_e receive_frame(cc1101_t *cc1101, cc1101_frame_data_t *frame){
-	/*
-	 * @Brief Receives a frame. When this function returns, the chip goes back to IDLE mode. In principle it should be possible to
-	 * maintain the RX mode to receive another packet if I understood correctly, but I haven't been able to achieve that.
-	 * @param frame_buffer Buffer to store the received data.
-	 * @param len The maximum len allowed (aka the buffer len). Used also to return the len of the received packet.
-	 * @param position of the data length field in the frame header. Must be within the first 64 bytes.
-	 * @param data_len_size Length of the data lengh field in bits. Used to mask 2 Bytes for a custom field size.
-	 * @param lqi Link Quality indicator, the lower the better.
-	 * @param rssi Received Signal Strengh Indicator.
-	 * @Return CRC checksum ok?
-	 */
+cc1101_frame_status_e cc1101_receive_frame(cc1101_t *cc1101, cc1101_frame_data_t *frame){
+    /*
+     * @brief Recebe um pacote em variable length mode (versão simplificada)
+     * @param buffer: Buffer para armazenar os dados recebidos
+     * @param received_length: Retorna quantos bytes foram recebidos
+     * @param buffer_size: Tamanho do buffer disponível
+     *
+     * PRESSUPÕE:
+     * - IOCFG0 = 0x07 (Packet CRC OK)
+     * - Pacote já foi detectado (GDO0 interrupção ocorreu)
+     * - Pacote completo está no FIFO
+     * - Pacote é pequeno (<= 64 bytes)
+     */
 
-	//init some variables
-	uint16_t max_len = *frame->len;
-	*frame->len = 0;
-	uint16_t frame_len;
-	uint8_t data_field_size = sizeof(*frame->len);
+     frame->len = 0;
 
-	//Clear flag, since this function should have been called because of it
-	cc1101->gdo0_flag = false;
+    // Verificar quantos bytes há no FIFO
+    uint8_t rxbytes = cc1101_read_register(cc1101, RXBYTES);
 
-	//configure interruption. Trigger when RX Buffer above threshold.
-	cc1101_write_register(cc1101, IOCFG0, 0x40);
+    uint8_t bytes_in_fifo = rxbytes & 0x7F;
+    if (bytes_in_fifo == 0) {
+        return TIMEOUT;
+    }
 
-	//Set to infinite len mode
-	uint8_t pktcrtl0 = cc1101_read_register(cc1101, PKTCTRL0);
-	pktcrtl0 = pktcrtl0 & 0b11111100; //reset len mode
-	pktcrtl0 = pktcrtl0 | 0x2;
-	cc1101_write_register(cc1101, PKTCTRL0, pktcrtl0);
+    // Em variable length mode, o hardware PROCESSA o byte LENGTH
+    // e NÃO o coloca no FIFO RX!
+    // Então precisamos ler do registrador especial
 
+    // O tamanho está disponível implicitamente através dos bytes no FIFO
+    // Ler o primeiro byte (que é o payload, não o length)
 
-	//check if receiving something
-	uint8_t SFD = 0b00001000; //Sync Word OK? Addr (if enabled) OK?
-	uint8_t status = 1; //rf_read_register(PKTSTATUS);
+    // Método 1: Assumir que bytes_in_fifo = payload + status bytes
+    uint8_t pktctrl1 = cc1101_read_register(cc1101, PKTCTRL1);
+    bool append_status = (pktctrl1 & 0x04) != 0;
 
-	//get frame size
-	if(!polling_while_lower(cc1101, RXBYTES, frame->data_len_loc+data_field_size)) return TIMEOUT; //TODO reconfigure RX Threshold to detect the first bytes??
-	cc1101_read_data(cc1101, RXFIFO, frame->frame_buffer, frame->data_len_loc+data_field_size);
-	frame_len = _get_frame_size(cc1101, frame->frame_buffer, frame->data_len_loc, frame->data_len_size);
-	*frame->len +=frame->data_len_loc+data_field_size;
-	if(frame_len > max_len) frame_len = max_len;
+    uint8_t payload_length = bytes_in_fifo;
+    if (append_status) {
+        payload_length -= 2; // Descontar RSSI e LQI
+    }
 
+//    if (payload_length > frame->data_len_size) {
+//        printf("Buffer too small: need %d, have %d\n", payload_length, frame->data_len_size);
+//        cc1101_write_strobe(cc1101, SFRX);
+//        return FRAME_BAD;
+//    }
 
-	uint16_t remaining_len = frame_len-*frame->len;
-	//set packet length
-	cc1101_write_register(cc1101, PKTLEN, (frame_len)%256);
-
-
-	if(remaining_len>FIXED_LENGTH_LIMIT){
-		int times = (remaining_len)/FIFO_SIZE;
-		if(!_keep_receiving_data(cc1101, &frame->frame_buffer[*frame->len], times*FIFO_SIZE)) return TIMEOUT;
-		*frame->len += times*FIFO_SIZE;
-
-		//set packet length to fixed
-		pktcrtl0 = pktcrtl0 & 0b11111100;
-		cc1101_write_register(cc1101, PKTCTRL0, pktcrtl0);
-
-		//receive remaining
-		remaining_len = frame_len-*frame->len;
-		_keep_receiving_data(cc1101, &frame->frame_buffer[*frame->len], remaining_len);
-		*frame->len+=remaining_len;
-
-	}else if(remaining_len>DATA_CHUNK_SIZE){
-		//set packet length to fixed
-		pktcrtl0 = pktcrtl0 & 0b11111100;
-		cc1101_write_register(cc1101, PKTCTRL0, pktcrtl0);
-
-		//receive remaining
-		if(!_keep_receiving_data(cc1101, &frame->frame_buffer[*frame->len], remaining_len)) return TIMEOUT;
-		*frame->len+=remaining_len;
-
-	}else{
-		//set packet length to fixed
-		pktcrtl0 = pktcrtl0 & 0b11111100;
-		cc1101_write_register(cc1101, PKTCTRL0, pktcrtl0);
-
-		//TODO using polling to not reconfigure interrupt
-		if(!polling_while_lower(cc1101, RXBYTES, remaining_len)) return TIMEOUT;
-		cc1101_read_data(cc1101, RXFIFO, &frame->frame_buffer[*frame->len], remaining_len);
-		*frame->len+=remaining_len;
+    // Primeiro le-se o tamanho do payload
+    cc1101_read_data(cc1101, RXFIFO, &frame->len, 1);
+    // Sanidade, verificar se o Len e igual ao payload_length -1
+    if ((frame->len+1) != payload_length) {
+		printf("Length mismatch: expected %d\n", frame->len);
+		cc1101_write_strobe(cc1101, SFRX);
+		return FRAME_BAD;
 	}
+    cc1101_read_data(cc1101, RXFIFO, frame->frame_buffer, frame->len);
 
-	*frame->lqi = cc1101_read_register(cc1101, LQI);
-	uint8_t crc = (*frame->lqi) & 0x80;
-	*frame->lqi = *frame->lqi & 0x7F;
+    // Ler status bytes se append ativo
+    if (append_status) {
+        frame->rssi = cc1101_read_register(cc1101, RSSI);
+        frame->lqi = cc1101_read_register(cc1101, LQI);
 
-	*frame->rssi = cc1101_read_register(cc1101, RSSI);
-	while((status&SFD)){
-				status = cc1101_read_register(cc1101, PKTSTATUS);
-	}
+        printf("RX: %d bytes, RSSI=%d, LQI=%d\n", payload_length, frame->rssi, frame->lqi & 0x7F);
+    }
 
-	status = 0xFF;
-	int32_t count = cc1101->timeout;
-	while(status!=IDLE){ //PKTCTRL0 configured to go back to IDLE when reception finnished
-		status = cc1101_read_register(cc1101, MARCSTATE);
-		cc1101->fxDelayUs(MS_TO_US(1));
-		if(count < 0){
-			if(status==RXFIFO_OVERFLOW){
-				cc1101_write_strobe(cc1101, SFRX);
-			}else{
-				cc1101_sidle(cc1101);
-			}
-			return FRAME_BAD;
-		}
-		count -= 1000;
-	}
-
-	cc1101_frame_status_e frame_status;
-	if(crc){
-		frame_status = FRAME_OK;
-	}else{
-		frame_status = FRAME_BAD;
-	}
-	return frame_status;
+    return FRAME_OK;
 }
 
 
